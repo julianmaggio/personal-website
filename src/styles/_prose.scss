@@ -1,63 +1,5 @@
-$bg-color: #faf8f5;
-$text-color: #222222;
-$muted-color: #555555;
-$link-color: #0044cc;
-$link-hover-color: #002277;
-$border-color: #e0dad0;
-$code-bg: #f2ede4;
-
-* {
-  box-sizing: border-box;
-  margin: 0;
-  padding: 0;
-}
-
-html {
-  scrollbar-color: #d0c8bc $bg-color;
-  scrollbar-width: thin;
-}
-
-::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
-}
-
-::-webkit-scrollbar-track {
-  background: $bg-color;
-}
-
-::-webkit-scrollbar-thumb {
-  background-color: #d0c8bc;
-  border-radius: 4px;
-  border: 2px solid $bg-color;
-
-  &:hover {
-    background-color: #b0a89c;
-  }
-}
-
-::selection {
-  background-color: #e8e0d5;
-  color: $text-color;
-}
-
-:focus-visible {
-  outline: 2px solid $link-color;
-  outline-offset: 3px;
-}
-
-body {
-  background-color: $bg-color;
-  color: $text-color;
-  font-family: Georgia, Cambria, "Times New Roman", Times, serif;
-  font-size: 1.125rem;
-  line-height: 1.6;
-  padding: 6rem 1.5rem 4rem;
-  -webkit-font-smoothing: antialiased;
-}
-
-main {
-  max-width: 580px;
+.prose {
+  max-width: var(--prose-max-width);
   margin: 0 auto;
 
   /* Typography & Headings */
@@ -69,7 +11,7 @@ main {
   h6 {
     font-weight: normal;
     line-height: 1.3;
-    color: $text-color;
+    color: var(--color-fg);
     letter-spacing: -0.02em;
   }
 
@@ -88,7 +30,7 @@ main {
     margin-top: 2.25rem;
     margin-bottom: 1rem;
     padding-bottom: 0.25rem;
-    border-bottom: 1px solid $border-color;
+    border-bottom: 1px solid var(--color-border);
   }
 
   h3 {
@@ -112,7 +54,7 @@ main {
 
   .lead {
     font-size: 1.2rem;
-    color: $muted-color;
+    color: var(--color-muted);
     margin-bottom: 2rem;
   }
 
@@ -120,28 +62,28 @@ main {
   time {
     display: block;
     font-size: 0.875rem;
-    color: $muted-color;
+    color: var(--color-muted);
     margin-bottom: 0.75rem;
   }
 
-  /* Links */
+  /* Links — decorative indicators use empty CSS alt-text so screen readers skip them */
   a {
-    color: $link-color;
+    color: var(--color-link);
     text-decoration: none;
 
     &:hover {
-      color: $link-hover-color;
+      color: var(--color-link-hover);
     }
 
     &[href^="#"]::before {
-      content: "#";
+      content: "#" / "";
       font-size: 0.85em;
       opacity: 0.6;
       margin-right: 0.1em;
     }
 
     &[href^="/"]::before {
-      content: "/";
+      content: "/" / "";
       font-size: 0.85em;
       opacity: 0.6;
       margin-right: 0.05em;
@@ -150,7 +92,7 @@ main {
     &[href^="http://"],
     &[href^="https://"] {
       &::after {
-        content: " ↗";
+        content: " ↗" / "";
         font-size: 0.75em;
         opacity: 0.75;
       }
@@ -160,14 +102,14 @@ main {
   /* Lists */
   ul,
   ol {
-    margin-bottom: 1.25rem;
+    margin: 0 0 1.25rem;
     padding-left: 1.5rem;
 
     li {
       margin-bottom: 0.4rem;
 
-      &>ul,
-      &>ol {
+      & > ul,
+      & > ol {
         margin-top: 0.4rem;
         margin-bottom: 0;
       }
@@ -193,7 +135,7 @@ main {
     dd {
       padding-left: 1rem;
       margin-bottom: 0.5rem;
-      color: $muted-color;
+      color: var(--color-muted);
     }
   }
 
@@ -201,7 +143,7 @@ main {
   blockquote {
     margin: 2rem 0;
     padding: 0.25rem 0 0.25rem 1.25rem;
-    border-left: 3px solid $border-color;
+    border-left: 3px solid var(--color-border);
     font-style: italic;
 
     p:last-child {
@@ -212,32 +154,32 @@ main {
       display: block;
       font-style: normal;
       font-size: 0.875rem;
-      color: $muted-color;
+      color: var(--color-muted);
       margin-top: 0.5rem;
 
       &::before {
-        content: "— ";
+        content: "— " / "";
       }
     }
   }
 
   /* Code Blocks */
   code {
-    font-family: "Courier New", Courier, monospace;
+    font-family: var(--font-mono);
     font-size: 0.875em;
-    background-color: $code-bg;
+    background-color: var(--color-code-bg);
     padding: 0.15em 0.35em;
     border-radius: 4px;
   }
 
   pre {
-    background-color: $code-bg;
+    background-color: var(--color-code-bg);
     padding: 1rem;
     overflow-x: auto;
     max-width: 100%;
-    margin-bottom: 1.25rem;
+    margin: 0 0 1.25rem;
     border-radius: 6px;
-    border: 1px solid $border-color;
+    border: 1px solid var(--color-border);
 
     code {
       background-color: transparent;
@@ -248,36 +190,42 @@ main {
     }
   }
 
-  /* Tables */
+  /* Tables — wrap wide tables in .table-wrap to preserve native ARIA table semantics */
+  .table-wrap {
+    overflow-x: auto;
+    margin-bottom: 1.5rem;
+
+    table {
+      margin-bottom: 0;
+    }
+  }
+
   table {
     width: 100%;
     border-collapse: collapse;
     margin-bottom: 1.5rem;
     font-size: 0.95rem;
-    display: block;
-    overflow-x: auto;
-    white-space: nowrap;
 
     th,
     td {
       padding: 0.6rem 0.75rem;
       text-align: left;
-      border-bottom: 1px solid $border-color;
+      border-bottom: 1px solid var(--color-border);
     }
 
     th {
       font-weight: bold;
-      border-bottom: 2px solid $border-color;
+      border-bottom: 2px solid var(--color-border);
     }
 
     tbody tr:hover {
-      background-color: rgba(0, 0, 0, 0.015);
+      background-color: var(--color-row-hover);
     }
 
     caption {
       caption-side: bottom;
       font-size: 0.85rem;
-      color: $muted-color;
+      color: var(--color-muted);
       margin-top: 0.5rem;
       text-align: left;
     }
@@ -302,7 +250,7 @@ main {
 
     figcaption {
       font-size: 0.85rem;
-      color: $muted-color;
+      color: var(--color-muted);
       text-align: center;
     }
   }
@@ -310,36 +258,53 @@ main {
   /* Horizontal Rules & Text Modifiers */
   hr {
     border: 0;
-    border-top: 1px solid $border-color;
+    border-top: 1px solid var(--color-border);
     margin: 2.5rem 0;
   }
 
   mark {
-    background-color: #fef08a;
+    background-color: var(--color-mark-bg);
+    color: var(--color-fg);
     padding: 0.1em 0.25em;
     border-radius: 2px;
   }
 
   kbd {
-    font-family: "Courier New", Courier, monospace;
+    font-family: var(--font-mono);
     font-size: 0.8em;
-    background: #ffffff;
-    border: 1px solid $border-color;
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
     border-radius: 3px;
-    box-shadow: 0 1px 0 rgba(0, 0, 0, 0.1);
+    box-shadow: 0 1px 0 var(--color-shadow-subtle);
     padding: 0.15em 0.4em;
   }
 
   small {
     font-size: 0.85em;
-    color: $muted-color;
+    color: var(--color-muted);
+  }
+
+  .btn {
+    font-family: inherit;
+    font-size: 0.9rem;
+    color: var(--color-fg);
+    background-color: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: 5px;
+    padding: 0.4rem 0.75rem;
+    cursor: pointer;
+
+    &:hover {
+      border-color: var(--color-link);
+      color: var(--color-link);
+    }
   }
 
   .meta {
     margin-top: 3rem;
     padding-top: 1.25rem;
-    border-top: 1px solid $border-color;
+    border-top: 1px solid var(--color-border);
     font-size: 0.95rem;
-    color: $muted-color;
+    color: var(--color-muted);
   }
 }

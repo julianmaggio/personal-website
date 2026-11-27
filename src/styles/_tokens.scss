@@ -1,0 +1,47 @@
+:root {
+  /* Color palette */
+  --color-bg: #faf8f5;
+  --color-fg: #222222;
+  --color-muted: #555555;
+  --color-link: #0044cc;
+  --color-link-hover: #002277;
+  --color-border: #e0dad0;
+  --color-code-bg: #f2ede4;
+  --color-surface: #ffffff;
+  --color-selection-bg: #e8e0d5;
+  --color-scrollbar-thumb: #d0c8bc;
+  --color-scrollbar-thumb-hover: #b0a89c;
+  --color-mark-bg: #fef08a;
+  --color-row-hover: rgba(0, 0, 0, 0.015);
+  --color-shadow-subtle: rgba(0, 0, 0, 0.1);
+
+  /* Typography */
+  --font-serif: Georgia, Cambria, "Times New Roman", Times, serif;
+  --font-mono: "Courier New", Courier, monospace;
+  --font-size-base: 1.125rem;
+  --line-height-base: 1.6;
+
+  /* Layout */
+  --prose-max-width: 580px;
+  --page-padding-top: 6rem;
+  --page-padding-inline: 1.5rem;
+  --page-padding-bottom: 4rem;
+}
+
+/* Optional dark-mode token hook — enable by setting data-theme="dark" on <html> */
+:root[data-theme="dark"] {
+  --color-bg: #161513;
+  --color-fg: #edeae4;
+  --color-muted: #a6a097;
+  --color-link: #7aa7ff;
+  --color-link-hover: #a5c3ff;
+  --color-border: #2e2b27;
+  --color-code-bg: #22201d;
+  --color-surface: #1e1c1a;
+  --color-selection-bg: #36312a;
+  --color-scrollbar-thumb: #3c3833;
+  --color-scrollbar-thumb-hover: #565048;
+  --color-mark-bg: #6b5d16;
+  --color-row-hover: rgba(255, 255, 255, 0.03);
+  --color-shadow-subtle: rgba(0, 0, 0, 0.35);
+}

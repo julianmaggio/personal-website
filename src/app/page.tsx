@@ -1,12 +1,15 @@
-import React from "react";
-import ReactDOM from "react-dom/client";
-import "./main.scss";
-import { SpeedInsights } from "@vercel/speed-insights/react";
+import { siteConfig } from "@site";
+import type { RouteMeta } from "@core/client/router-core";
 
-export function App() {
+export const meta: RouteMeta = {
+  title: siteConfig.title,
+  description: siteConfig.description,
+};
+
+export default function HomePage() {
   return (
-    <main>
-      <h1>Julian Maggio</h1>
+    <main className="prose">
+      <h1>{siteConfig.name}</h1>
 
       <p>
         Building things for the web. This site is currently under construction,
@@ -20,8 +23,8 @@ export function App() {
 
       <blockquote>
         <p>
-          "It always takes longer than you expect, even when you take into
-          account Hofstadter's Law."
+          &ldquo;It always takes longer than you expect, even when you take into
+          account Hofstadter&apos;s Law.&rdquo;
         </p>
         <cite>Douglas Hofstadter</cite>
       </blockquote>
@@ -30,7 +33,7 @@ export function App() {
         <p>
           Source code available on{" "}
           <a
-            href="https://github.com/julianmaggio/personal-website"
+            href={siteConfig.githubUrl}
             target="_blank"
             rel="noopener noreferrer"
           >
@@ -42,10 +45,3 @@ export function App() {
     </main>
   );
 }
-
-ReactDOM.createRoot(document.getElementById("root")!).render(
-  <React.StrictMode>
-    <App />
-    <SpeedInsights />
-  </React.StrictMode>,
-);
