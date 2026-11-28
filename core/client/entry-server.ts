@@ -6,7 +6,6 @@ import {
   matchRoutes,
   StaticRouterProvider,
 } from "react-router";
-import { siteConfig } from "@site";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { computeDocumentMeta, type ResolvedDocumentMeta } from "./meta";
 import { RootRuntimeShell } from "./RootRuntimeShell";
@@ -63,7 +62,7 @@ export async function renderRoute(pathname: string): Promise<PrerenderResult> {
 
   const handler = createStaticHandler(routes);
   const context = await handler.query(
-    new Request(new URL(pathname, siteConfig.url)),
+    new Request(new URL(pathname, "http://localhost")),
   );
   if (context instanceof Response) {
     return { skipped: true };

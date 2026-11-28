@@ -1,11 +1,11 @@
 import { AppLink } from "@core/client/link";
-import type { RouteMeta } from "@core/client/router-core";
+import type { Metadata } from "@core/client/meta";
 import { useTheme, type ThemePreference } from "@core/client/theme";
 
-export const meta: RouteMeta = {
+export const metadata: Metadata = {
   title: "Styleguide",
   description: "Typography, prose elements, and color token reference.",
-  noIndex: true,
+  robots: { index: false, follow: false },
 };
 
 const THEME_OPTIONS: readonly ThemePreference[] = ["light", "dark", "system"];

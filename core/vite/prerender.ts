@@ -11,12 +11,25 @@ import react from "@vitejs/plugin-react";
 import { build as viteBuild, type Plugin } from "vite";
 import { discoverAppRoutes } from "./routes-codegen.ts";
 
+export interface PrerenderMetaTag {
+  attr: "name" | "property";
+  key: string;
+  content: string;
+  media?: string;
+}
+
+export interface PrerenderLinkTag {
+  rel: string;
+  href: string;
+}
+
 export interface PrerenderHeadMeta {
   title: string;
-  description: string;
-  canonicalUrl: string;
-  ogImage?: string;
+  description?: string;
+  canonicalUrl?: string;
   noIndex: boolean;
+  metaTags: readonly PrerenderMetaTag[];
+  linkTags: readonly PrerenderLinkTag[];
 }
 
 type PrerenderResult =
@@ -31,19 +44,23 @@ function escapeHtml(value: string): string {
     .replaceAll('"', "&quot;");
 }
 
-function upsertHeadTag(
-  html: string,
-  pattern: RegExp,
-  replacement: string | null,
-): string {
-  if (pattern.test(html)) {
-    return replacement === null
-      ? html.replace(pattern, "")
-      : html.replace(pattern, () => replacement);
+function renderHeadTags(headMeta: PrerenderHeadMeta): string {
+  const lines: string[] = [];
+
+  for (const tag of headMeta.metaTags) {
+    const mediaAttr = tag.media ? ` media="${escapeHtml(tag.media)}"` : "";
+    lines.push(
+      `    <meta ${tag.attr}="${escapeHtml(tag.key)}" content="${escapeHtml(tag.content)}"${mediaAttr} data-meta="managed">`,
+    );
   }
 
-  if (replacement === null) return html;
-  return html.replace("</head>", () => `    ${replacement}\n  </head>`);
+  for (const tag of headMeta.linkTags) {
+    lines.push(
+      `    <link rel="${escapeHtml(tag.rel)}" href="${escapeHtml(tag.href)}" data-meta="managed">`,
+    );
+  }
+
+  return lines.join("\n");
 }
 
 export function applyPrerenderedHtml(
@@ -58,50 +75,23 @@ export function applyPrerenderedHtml(
       `<div id="root" data-ssg-route="${escapeHtml(routePath)}">${appHtml}</div>`,
   );
 
+  if (headMeta.title) {
+    html = html.replace(
+      /<title>[\s\S]*?<\/title>/,
+      () => `<title>${escapeHtml(headMeta.title)}</title>`,
+    );
+  }
+
+  // Strip any previously managed metadata tags before injecting route tags.
   html = html.replace(
-    /<title>[\s\S]*?<\/title>/,
-    () => `<title>${escapeHtml(headMeta.title)}</title>`,
+    /\s*<(?:meta|link)\b[^>]*\bdata-meta="managed"[^>]*>/g,
+    "",
   );
 
-  html = upsertHeadTag(
-    html,
-    /<meta\s+name="description"\s+content="[^"]*"\s*\/?>/,
-    `<meta name="description" content="${escapeHtml(headMeta.description)}">`,
-  );
-  html = upsertHeadTag(
-    html,
-    /<meta\s+property="og:title"\s+content="[^"]*"\s*\/?>/,
-    `<meta property="og:title" content="${escapeHtml(headMeta.title)}">`,
-  );
-  html = upsertHeadTag(
-    html,
-    /<meta\s+property="og:description"\s+content="[^"]*"\s*\/?>/,
-    `<meta property="og:description" content="${escapeHtml(headMeta.description)}">`,
-  );
-  html = upsertHeadTag(
-    html,
-    /<meta\s+property="og:url"\s+content="[^"]*"\s*\/?>/,
-    `<meta property="og:url" content="${escapeHtml(headMeta.canonicalUrl)}">`,
-  );
-  html = upsertHeadTag(
-    html,
-    /<meta\s+property="og:image"\s+content="[^"]*"\s*\/?>/,
-    headMeta.ogImage
-      ? `<meta property="og:image" content="${escapeHtml(headMeta.ogImage)}">`
-      : null,
-  );
-  html = upsertHeadTag(
-    html,
-    /<meta\s+name="robots"\s+content="[^"]*"\s*\/?>/,
-    headMeta.noIndex
-      ? '<meta name="robots" content="noindex, nofollow">'
-      : null,
-  );
-  html = upsertHeadTag(
-    html,
-    /<link\s+rel="canonical"\s+href="[^"]*"\s*\/?>/,
-    `<link rel="canonical" href="${escapeHtml(headMeta.canonicalUrl)}">`,
-  );
+  const renderedTags = renderHeadTags(headMeta);
+  if (renderedTags) {
+    html = html.replace("</head>", () => `${renderedTags}\n  </head>`);
+  }
 
   return html;
 }

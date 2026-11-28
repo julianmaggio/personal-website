@@ -10,6 +10,9 @@ export interface ServerEnv {
   RATE_LIMIT_MAX: number;
   RATE_LIMIT_WINDOW_MS: number;
   SITE_URL: string;
+  LASTFM_API_KEY: string | undefined;
+  LASTFM_USERNAME: string | undefined;
+  MUSIC_CACHE_TTL_MS: number;
 }
 
 type RawEnv = Record<string, string | undefined>;
@@ -61,6 +64,12 @@ function parseOptionalBoolean(
   throw new Error(
     `Invalid ${name} "${value}". Expected "true", "false", "1", or "0".`,
   );
+}
+
+function parseOptionalString(value: string | undefined): string | undefined {
+  if (value === undefined) return undefined;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : undefined;
 }
 
 function parseOrigins(value: string | undefined): readonly string[] {
@@ -120,6 +129,15 @@ export function parseEnv(raw: RawEnv = readGlobalEnv()): ServerEnv {
       86_400_000,
     ),
     SITE_URL: parseSiteUrl(raw.SITE_URL),
+    LASTFM_API_KEY: parseOptionalString(raw.LASTFM_API_KEY),
+    LASTFM_USERNAME: parseOptionalString(raw.LASTFM_USERNAME),
+    MUSIC_CACHE_TTL_MS: parseInteger(
+      "MUSIC_CACHE_TTL_MS",
+      raw.MUSIC_CACHE_TTL_MS,
+      30_000,
+      1_000,
+      3_600_000,
+    ),
   };
 }
 

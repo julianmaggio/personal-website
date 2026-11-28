@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { brotliDecompressSync, gunzipSync } from "node:zlib";
 import { treaty } from "@elysiajs/eden";
+import { Elysia } from "elysia";
 import vercelApp from "../api/index.js";
 import { parseClientEnv } from "../core/client/env.js";
 import { createApp, type App } from "../core/server/app.js";
@@ -27,6 +28,10 @@ import {
   HSTS_HEADER,
 } from "../core/shared/csp.js";
 import { siteConfig } from "../site.config.js";
+import {
+  createMusicRoute,
+  parseLastFmRecentTracks,
+} from "../src/api/routes/music.js";
 
 describe("core/server/env & core/client/env", () => {
   it("defaults ENABLE_API_DOCS to true in development and false in production", () => {
@@ -38,11 +43,14 @@ describe("core/server/env & core/client/env", () => {
     ).toBe(true);
   });
 
-  it("parses CORS_ORIGINS and rate-limit settings", () => {
+  it("parses CORS_ORIGINS, rate-limit, and Last.fm settings", () => {
     const parsed = parseEnv({
       CORS_ORIGINS: " https://a.example.com , https://b.example.com ",
       RATE_LIMIT_MAX: "25",
       RATE_LIMIT_WINDOW_MS: "15000",
+      LASTFM_API_KEY: " secret-key ",
+      LASTFM_USERNAME: " julian ",
+      MUSIC_CACHE_TTL_MS: "45000",
     });
     expect(parsed.CORS_ORIGINS).toEqual([
       "https://a.example.com",
@@ -50,6 +58,9 @@ describe("core/server/env & core/client/env", () => {
     ]);
     expect(parsed.RATE_LIMIT_MAX).toBe(25);
     expect(parsed.RATE_LIMIT_WINDOW_MS).toBe(15_000);
+    expect(parsed.LASTFM_API_KEY).toBe("secret-key");
+    expect(parsed.LASTFM_USERNAME).toBe("julian");
+    expect(parsed.MUSIC_CACHE_TTL_MS).toBe(45_000);
   });
 
   it("rejects invalid server and client env values", () => {
@@ -57,18 +68,44 @@ describe("core/server/env & core/client/env", () => {
     expect(() => parseEnv({ PORT: "70000" })).toThrow();
     expect(() => parseEnv({ RATE_LIMIT_MAX: "-5" })).toThrow();
     expect(() => parseEnv({ RATE_LIMIT_WINDOW_MS: "500" })).toThrow();
+    expect(() => parseEnv({ MUSIC_CACHE_TTL_MS: "500" })).toThrow();
     expect(() => parseEnv({ SITE_URL: "ftp://invalid.example.com" })).toThrow();
     expect(() => parseEnv({ ENABLE_API_DOCS: "maybe" })).toThrow();
 
-    expect(parseClientEnv({}).ENABLE_VERCEL_INSIGHTS).toBe(false);
+    expect(parseClientEnv({}).ENABLE_VERCEL_ANALYTICS).toBe(false);
+    expect(parseClientEnv({}).ENABLE_VERCEL_SPEED_INSIGHTS).toBe(false);
+    expect(
+      parseClientEnv({ VITE_VERCEL: "1", MODE: "production", DEV: false }),
+    ).toMatchObject({
+      ENABLE_VERCEL_ANALYTICS: true,
+      ENABLE_VERCEL_SPEED_INSIGHTS: true,
+    });
+    expect(
+      parseClientEnv({
+        VITE_VERCEL: "1",
+        MODE: "production",
+        DEV: false,
+        VITE_ENABLE_VERCEL_ANALYTICS: "false",
+      }),
+    ).toMatchObject({
+      ENABLE_VERCEL_ANALYTICS: false,
+      ENABLE_VERCEL_SPEED_INSIGHTS: true,
+    });
     expect(
       parseClientEnv({
         VITE_ENABLE_VERCEL_INSIGHTS: "true",
         MODE: "production",
-      }).ENABLE_VERCEL_INSIGHTS,
-    ).toBe(true);
+      }),
+    ).toMatchObject({
+      ENABLE_VERCEL_ANALYTICS: true,
+      ENABLE_VERCEL_SPEED_INSIGHTS: true,
+      ENABLE_VERCEL_INSIGHTS: true,
+    });
     expect(() =>
-      parseClientEnv({ VITE_ENABLE_VERCEL_INSIGHTS: "invalid" }),
+      parseClientEnv({ VITE_ENABLE_VERCEL_ANALYTICS: "invalid" }),
+    ).toThrow();
+    expect(() =>
+      parseClientEnv({ VITE_ENABLE_VERCEL_SPEED_INSIGHTS: "invalid" }),
     ).toThrow();
   });
 });
@@ -249,6 +286,7 @@ describe("Elysia API", () => {
     expect(spec.paths["/"]?.get?.responses?.["200"]).toBeDefined();
     expect(spec.paths["/"]?.get?.responses?.["418"]).toBeDefined();
     expect(spec.paths["/health"]?.get?.responses?.["200"]).toBeDefined();
+    expect(spec.paths["/music"]?.get?.responses?.["200"]).toBeDefined();
   });
 
   it("disables OpenAPI docs when ENABLE_API_DOCS is false", async () => {
@@ -322,6 +360,144 @@ describe("Elysia API", () => {
     if (teapot.error?.status === 418) {
       expect(teapot.error.value.tip).toContain("espresso");
     }
+
+    const music = await client.api.music.get();
+    expect(music.error).toBeNull();
+    expect(music.data?.status).toBe("offline");
+  });
+
+  it("parses Last.fm payloads and caches /api/music with stale fallback on errors", async () => {
+    expect(
+      parseLastFmRecentTracks({
+        recenttracks: {
+          track: [
+            {
+              name: "Nude",
+              artist: { "#text": "Radiohead" },
+              url: "https://www.last.fm/music/Radiohead/_/Nude",
+              "@attr": { nowplaying: "true" },
+            },
+          ],
+        },
+      }),
+    ).toEqual({
+      status: "playing",
+      track: "Nude",
+      artist: "Radiohead",
+      url: "https://www.last.fm/music/Radiohead/_/Nude",
+    });
+
+    // Rejects non-http(s) URLs and parses single-object Last.fm responses
+    expect(
+      parseLastFmRecentTracks({
+        recenttracks: {
+          track: {
+            name: "Midnight City",
+            artist: { "#text": "M83" },
+            url: "javascript:alert(1)",
+            date: { uts: "1700000000" },
+          },
+        },
+      }),
+    ).toEqual({
+      status: "recent",
+      track: "Midnight City",
+      artist: "M83",
+      playedAt: new Date(1_700_000_000 * 1000).toISOString(),
+    });
+
+    expect(parseLastFmRecentTracks({})).toEqual({ status: "offline" });
+
+    // Live route caching, TTL refresh, and stale fallback on upstream errors
+    let clock = 1_000_000;
+    let fetchCalls = 0;
+    const responses: Array<() => Promise<Response>> = [
+      async () =>
+        Response.json({
+          recenttracks: {
+            track: [
+              {
+                name: "Nude",
+                artist: { "#text": "Radiohead" },
+                url: "https://www.last.fm/music/Radiohead/_/Nude",
+                "@attr": { nowplaying: "true" },
+              },
+            ],
+          },
+        }),
+      async () =>
+        Response.json({
+          recenttracks: {
+            track: [
+              {
+                name: "Midnight City",
+                artist: { "#text": "M83" },
+                date: { uts: "1700000000" },
+              },
+            ],
+          },
+        }),
+      async () => new Response("upstream down", { status: 503 }),
+    ];
+
+    const musicApp = new Elysia().use(
+      createMusicRoute({
+        apiKey: "test-key",
+        username: "julian",
+        cacheTtlMs: 30_000,
+        now: () => clock,
+        fetchImpl: async () => {
+          const next = responses[fetchCalls++];
+          if (!next) throw new Error("unexpected fetch");
+          return next();
+        },
+      }),
+    );
+
+    // Concurrent requests within TTL share a single upstream fetch
+    const [r1, r2] = await Promise.all([
+      musicApp.handle(new Request("http://localhost/music")),
+      musicApp.handle(new Request("http://localhost/music")),
+    ]);
+    expect(fetchCalls).toBe(1);
+    expect(r1.headers.get("cache-control")).toBe(
+      "public, max-age=0, s-maxage=30, stale-while-revalidate=120",
+    );
+    expect(await r1.json()).toEqual({
+      status: "playing",
+      track: "Nude",
+      artist: "Radiohead",
+      url: "https://www.last.fm/music/Radiohead/_/Nude",
+    });
+    expect(await r2.json()).toEqual({
+      status: "playing",
+      track: "Nude",
+      artist: "Radiohead",
+      url: "https://www.last.fm/music/Radiohead/_/Nude",
+    });
+
+    // Advance past TTL -> fetches recent track
+    clock += 31_000;
+    const r3 = await musicApp.handle(new Request("http://localhost/music"));
+    expect(fetchCalls).toBe(2);
+    expect(await r3.json()).toEqual({
+      status: "recent",
+      track: "Midnight City",
+      artist: "M83",
+      playedAt: new Date(1_700_000_000 * 1000).toISOString(),
+    });
+
+    // Upstream failure falls back to previous cached track cleanly
+    clock += 31_000;
+    const r4 = await musicApp.handle(new Request("http://localhost/music"));
+    expect(fetchCalls).toBe(3);
+    expect(r4.status).toBe(200);
+    expect(await r4.json()).toEqual({
+      status: "recent",
+      track: "Midnight City",
+      artist: "M83",
+      playedAt: new Date(1_700_000_000 * 1000).toISOString(),
+    });
   });
 });
 

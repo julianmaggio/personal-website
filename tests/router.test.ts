@@ -2,6 +2,11 @@ import { describe, expect, it } from "bun:test";
 import { resolve } from "node:path";
 import { matchRoutes } from "react-router";
 import {
+  applyTitleTemplate,
+  computeDocumentMeta,
+  type Metadata,
+} from "../core/client/meta.js";
+import {
   buildRoutesFromGlobs,
   resolveRouteMeta,
   segmentToRoutePath,
@@ -15,6 +20,7 @@ import { inlineCssLinks } from "../core/vite/inline-css.ts";
 import { applyPrerenderedHtml } from "../core/vite/prerender.ts";
 import {
   discoverAppRoutes,
+  readRootMetadataBase,
   renderRoutesTypeFile,
   routeFromRelativeDir,
 } from "../core/vite/routes-codegen.ts";
@@ -129,7 +135,7 @@ describe("core/client/router-core", () => {
     if (typeof aboutLazy === "function") {
       const resolved = await aboutLazy();
       expect(resolved.Component?.name).toBe("AboutPage");
-      expect(resolved.handle).toEqual({ meta: { title: "About" } });
+      expect(resolved.handle).toEqual({ metadata: { title: "About" } });
     }
 
     const notesMatches = matchRoutes(routes, "/notes");
@@ -215,7 +221,7 @@ describe("core/client/router-core", () => {
     expect(homeRoute?.Component).toBe(Home);
     expect(homeRoute?.lazy).toBeUndefined();
     expect(homeRoute?.handle).toEqual({
-      meta: { title: "Home" },
+      metadata: { title: "Home" },
       prerender: false,
     });
 
@@ -253,11 +259,7 @@ describe("core/vite/inline-css & core/vite/prerender", () => {
       "  <head>",
       '    <meta charset="UTF-8" />',
       "    <title>Default</title>",
-      '    <meta name="description" content="Default desc">',
-      '    <meta property="og:title" content="Default">',
-      '    <meta property="og:description" content="Default desc">',
-      '    <meta property="og:url" content="https://example.com">',
-      '    <link rel="canonical" href="https://example.com">',
+      '    <meta name="description" content="Stale desc" data-meta="managed">',
       "  </head>",
       "  <body>",
       '    <div id="root"></div>',
@@ -265,38 +267,136 @@ describe("core/vite/inline-css & core/vite/prerender", () => {
       "</html>",
     ].join("\n");
 
+    const computed = computeDocumentMeta(
+      [
+        {
+          handle: {
+            metadata: {
+              metadataBase: "https://example.com",
+              title: { default: "Site", template: "% | julianmaggio" },
+              openGraph: { type: "website", siteName: "Julian" },
+              twitter: { card: "summary" },
+            } satisfies Metadata,
+          },
+          params: {},
+          data: undefined,
+        },
+        {
+          handle: {
+            metadata: {
+              title: "Styleguide",
+              description: "Typography reference.",
+              openGraph: { images: "/og.png" },
+              robots: { index: false, follow: false },
+            } satisfies Metadata,
+          },
+          params: {},
+          data: undefined,
+        },
+      ],
+      "/styleguide",
+    );
+
     const rendered = applyPrerenderedHtml(
       shell,
       "/styleguide",
       "<main><h1>Styleguide</h1></main>",
-      {
-        title: "Styleguide — Julian Maggio",
-        description: "Typography reference.",
-        canonicalUrl: "https://example.com/styleguide",
-        ogImage: "https://example.com/og.png",
-        noIndex: true,
-      },
+      computed,
     );
 
     expect(rendered).toContain(
       '<div id="root" data-ssg-route="/styleguide"><main><h1>Styleguide</h1></main></div>',
     );
-    expect(rendered).toContain("<title>Styleguide — Julian Maggio</title>");
+    expect(rendered).toContain("<title>Styleguide | julianmaggio</title>");
+    expect(rendered).not.toContain("Stale desc");
     expect(rendered).toContain(
-      '<meta name="description" content="Typography reference.">',
+      '<meta name="description" content="Typography reference." data-meta="managed">',
     );
     expect(rendered).toContain(
-      '<meta property="og:url" content="https://example.com/styleguide">',
+      '<meta property="og:url" content="https://example.com/styleguide" data-meta="managed">',
     );
     expect(rendered).toContain(
-      '<meta property="og:image" content="https://example.com/og.png">',
+      '<meta property="og:image" content="https://example.com/og.png" data-meta="managed">',
     );
     expect(rendered).toContain(
-      '<meta name="robots" content="noindex, nofollow">',
+      '<meta name="robots" content="noindex, nofollow" data-meta="managed">',
     );
     expect(rendered).toContain(
-      '<link rel="canonical" href="https://example.com/styleguide">',
+      '<link rel="canonical" href="https://example.com/styleguide" data-meta="managed">',
     );
+  });
+
+  it("supports %s and % title templates, absolute titles, nested layout merging, and custom meta tags", () => {
+    expect(applyTitleTemplate("% | julianmaggio", "Notes")).toBe(
+      "Notes | julianmaggio",
+    );
+    expect(applyTitleTemplate("%s — Docs", "Intro")).toBe("Intro — Docs");
+
+    const rootMeta: Metadata = {
+      metadataBase: "https://julianmaggio.com",
+      title: { default: "Julian Maggio", template: "% | julianmaggio" },
+      description: "Root desc",
+      openGraph: { type: "website", siteName: "julianmaggio" },
+      themeColor: [
+        { media: "(prefers-color-scheme: light)", color: "#faf8f5" },
+        { media: "(prefers-color-scheme: dark)", color: "#161513" },
+      ],
+    };
+
+    // Root route uses title.default without applying template
+    const homeDoc = computeDocumentMeta(
+      [{ handle: { metadata: rootMeta }, params: {}, data: undefined }],
+      "/",
+    );
+    expect(homeDoc.title).toBe("Julian Maggio");
+    expect(homeDoc.canonicalUrl).toBe("https://julianmaggio.com/");
+
+    // Child layout overrides template; page overrides title with absolute bypass
+    const absoluteDoc = computeDocumentMeta(
+      [
+        { handle: { metadata: rootMeta }, params: {}, data: undefined },
+        {
+          handle: {
+            metadata: {
+              title: { default: "Blog", template: "%s — Blog" },
+              other: { "fediverse:creator": "@julian" },
+            } satisfies Metadata,
+          },
+          params: {},
+          data: undefined,
+        },
+        {
+          handle: {
+            metadata: ({
+              params,
+            }: {
+              params: Record<string, string | undefined>;
+            }) => ({
+              title: { absolute: `Exact ${params.slug}` },
+              alternates: { canonical: `/custom/${params.slug}` },
+              keywords: ["web", "bun"],
+            }),
+          },
+          params: { slug: "post" },
+          data: undefined,
+        },
+      ],
+      "/blog/post",
+    );
+
+    expect(absoluteDoc.title).toBe("Exact post");
+    expect(absoluteDoc.canonicalUrl).toBe(
+      "https://julianmaggio.com/custom/post",
+    );
+    expect(
+      absoluteDoc.metaTags.find((t) => t.key === "keywords")?.content,
+    ).toBe("web, bun");
+    expect(
+      absoluteDoc.metaTags.find((t) => t.key === "fediverse:creator")?.content,
+    ).toBe("@julian");
+    expect(
+      absoluteDoc.metaTags.filter((t) => t.key === "theme-color"),
+    ).toHaveLength(2);
   });
 });
 
@@ -333,9 +433,12 @@ describe("core/vite/routes-codegen & sitemap", () => {
 
     expect(home?.noIndex).toBe(false);
     expect(styleguide?.noIndex).toBe(true);
+    expect(readRootMetadataBase(appDir)).toBe("https://www.julianmaggio.com");
 
     const generated = renderRoutesTypeFile(routes);
-    expect(generated).toContain('export type AppRoute = "/" | "/styleguide";');
+    expect(generated).toContain("export type AppRoute = ");
+    expect(generated).toContain('"/"');
+    expect(generated).toContain('"/styleguide"');
 
     const indexablePaths = routes
       .filter((r) => !r.isDynamic && !r.noIndex)

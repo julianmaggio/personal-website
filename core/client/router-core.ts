@@ -5,24 +5,17 @@ import {
   type LoaderFunction,
   type RouteObject,
 } from "react-router";
+import type { Metadata, MetadataContext, MetadataInput } from "./meta";
 
-export interface RouteMeta {
-  title?: string;
-  description?: string;
-  ogImage?: string;
-  canonical?: string;
-  noIndex?: boolean;
-}
-
-export interface RouteMetaContext {
-  params: Readonly<Record<string, string | undefined>>;
-  data: unknown;
-}
-
-export type RouteMetaInput = RouteMeta | ((ctx: RouteMetaContext) => RouteMeta);
+export type { Metadata, MetadataContext, MetadataInput };
+export type RouteMeta = Metadata;
+export type RouteMetaContext = MetadataContext;
+export type RouteMetaInput = MetadataInput;
 
 export interface RouteHandle {
-  meta?: RouteMetaInput;
+  metadata?: MetadataInput;
+  /** Backwards-compatible alias for `metadata`. */
+  meta?: MetadataInput;
   prerender?: boolean;
 }
 
@@ -32,6 +25,9 @@ export interface LayoutProps {
 
 export interface LayoutModule {
   default: ComponentType<LayoutProps>;
+  metadata?: MetadataInput;
+  generateMetadata?: (ctx: MetadataContext) => Metadata;
+  meta?: MetadataInput;
 }
 
 export interface ComponentModule {
@@ -42,7 +38,9 @@ export interface PageModule {
   default: ComponentType;
   loader?: LoaderFunction;
   action?: ActionFunction;
-  meta?: RouteMetaInput;
+  metadata?: MetadataInput;
+  generateMetadata?: (ctx: MetadataContext) => Metadata;
+  meta?: MetadataInput;
   prerender?: boolean;
 }
 
@@ -184,14 +182,32 @@ interface PageRouteFields {
   }>;
 }
 
+function extractMetadataInput(mod: {
+  metadata?: MetadataInput;
+  generateMetadata?: (ctx: MetadataContext) => Metadata;
+  meta?: MetadataInput;
+}): MetadataInput | undefined {
+  return mod.generateMetadata ?? mod.metadata ?? mod.meta;
+}
+
 function toRouteHandle(mod: PageModule): RouteHandle | undefined {
-  if (mod.meta === undefined && mod.prerender === undefined) {
+  const metadata = extractMetadataInput(mod);
+  if (metadata === undefined && mod.prerender === undefined) {
     return undefined;
   }
   return {
-    ...(mod.meta !== undefined ? { meta: mod.meta } : {}),
+    ...(metadata !== undefined ? { metadata } : {}),
     ...(mod.prerender !== undefined ? { prerender: mod.prerender } : {}),
   };
+}
+
+function toLayoutHandle(
+  mod: LayoutModule | undefined,
+): RouteHandle | undefined {
+  if (!mod) return undefined;
+  const metadata = extractMetadataInput(mod);
+  if (metadata === undefined) return undefined;
+  return { metadata };
 }
 
 function toLazyRoute(pageLoader: PageLoader) {
@@ -269,6 +285,8 @@ function buildNodeRoutes(
     isRoot ? options.rootWrapper : undefined,
   );
 
+  const layoutHandle = toLayoutHandle(node.layout);
+
   // Next.js App Router semantics: when both layout.tsx and error.tsx exist in the
   // same directory, layout.tsx wraps error.tsx so section chrome survives child errors.
   if (Component && node.error) {
@@ -281,6 +299,7 @@ function buildNodeRoutes(
     const route: RouteObject = {
       ...(routePath !== undefined ? { path: routePath } : {}),
       Component,
+      ...(layoutHandle ? { handle: layoutHandle } : {}),
       ...(node.loading ? { HydrateFallback: node.loading.default } : {}),
       children: [errorBoundaryRoute],
     };
@@ -291,6 +310,7 @@ function buildNodeRoutes(
   const route: RouteObject = {
     ...(routePath !== undefined ? { path: routePath } : {}),
     ...(Component ? { Component } : {}),
+    ...(layoutHandle ? { handle: layoutHandle } : {}),
     ...(node.error ? { ErrorBoundary: node.error.default } : {}),
     ...(node.loading ? { HydrateFallback: node.loading.default } : {}),
     children,

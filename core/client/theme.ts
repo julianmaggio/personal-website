@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { siteConfig, type DefaultTheme } from "@site";
 
 export type ThemePreference = DefaultTheme;
@@ -47,6 +47,14 @@ export function applyThemeToDom(preference: ThemePreference): ResolvedTheme {
     } else {
       delete document.documentElement.dataset.theme;
     }
+
+    const themeColorMetas = document.head.querySelectorAll(
+      'meta[name="theme-color"]',
+    );
+    const activeColor = resolved === "dark" ? "#161513" : "#faf8f5";
+    for (const meta of themeColorMetas) {
+      meta.setAttribute("content", activeColor);
+    }
   }
   return resolved;
 }
@@ -91,6 +99,13 @@ export function setTheme(preference: ThemePreference): void {
   notifyListeners();
 }
 
+export function toggleTheme(): ResolvedTheme {
+  const next: ResolvedTheme =
+    resolveTheme(readStoredTheme()) === "dark" ? "light" : "dark";
+  setTheme(next);
+  return next;
+}
+
 function subscribe(listener: () => void): () => void {
   ensureGlobalListeners();
   listeners.add(listener);
@@ -113,6 +128,47 @@ function getResolvedSnapshot(): ResolvedTheme {
 
 function getResolvedServerSnapshot(): ResolvedTheme {
   return siteConfig.defaultTheme === "dark" ? "dark" : "light";
+}
+
+function isEditableTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  const tag = target.tagName;
+  return (
+    tag === "INPUT" ||
+    tag === "TEXTAREA" ||
+    tag === "SELECT" ||
+    target.isContentEditable
+  );
+}
+
+/**
+ * Registers a global single-key shortcut (default `"d"`) to toggle between
+ * light and dark themes, ignoring modifier combos and editable inputs.
+ */
+export function useThemeShortcut(key = "d"): void {
+  useEffect(() => {
+    const normalizedKey = key.toLowerCase();
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (
+        event.defaultPrevented ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.altKey ||
+        event.repeat ||
+        isEditableTarget(event.target)
+      ) {
+        return;
+      }
+
+      if (event.key.toLowerCase() === normalizedKey) {
+        toggleTheme();
+      }
+    }
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [key]);
 }
 
 export function useTheme() {

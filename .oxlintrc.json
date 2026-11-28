@@ -12,7 +12,14 @@
       "warn",
       {
         "allowConstantExport": true,
-        "allowExportNames": ["meta", "loader", "action", "prerender"]
+        "allowExportNames": [
+          "meta",
+          "metadata",
+          "generateMetadata",
+          "loader",
+          "action",
+          "prerender"
+        ]
       }
     ],
     "typescript/no-explicit-any": "error"

@@ -13,7 +13,23 @@ export interface DiscoveredRoute {
 const GROUP_RE = /^\([^/]+\)$/;
 const CATCHALL_RE = /^\[\[\.\.\.[^\]]+\]\]$|^\[\.\.\.[^\]]+\]$/;
 const DYNAMIC_RE = /^\[[^\]]+\]$/;
-const NO_INDEX_RE = /\bnoIndex\s*:\s*true\b/;
+const NO_INDEX_RE =
+  /\bnoIndex\s*:\s*true\b|\brobots\s*:\s*\{[^}]*\bindex\s*:\s*false\b|\brobots\s*:\s*["'`][^"'`]*\bnoindex\b/i;
+const METADATA_BASE_RE =
+  /\bmetadataBase\s*:\s*(?:new\s+URL\(\s*)?["'`](https?:\/\/[^"'`]+)["'`]/;
+
+export function readRootMetadataBase(appDir: string): string | undefined {
+  for (const name of ["layout.tsx", "layout.ts", "layout.jsx", "layout.js"]) {
+    const filePath = join(appDir, name);
+    if (!existsSync(filePath)) continue;
+    const content = readFileSync(filePath, "utf8");
+    const match = METADATA_BASE_RE.exec(content);
+    if (match?.[1]) {
+      return match[1].replace(/\/$/, "");
+    }
+  }
+  return undefined;
+}
 
 function walkPageFiles(dir: string, results: string[] = []): string[] {
   if (!existsSync(dir)) return results;
