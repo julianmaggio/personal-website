@@ -1,0 +1,64 @@
+.prose {
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  time.inline-time {
+    display: inline;
+    font-size: inherit;
+    color: inherit;
+    margin-bottom: 0;
+  }
+
+  .music-muted {
+    color: var(--color-muted);
+  }
+
+  .music-status {
+    display: flex;
+    align-items: baseline;
+    gap: 0.55rem;
+
+    > span:last-child {
+      min-width: 0;
+      overflow-wrap: break-word;
+    }
+  }
+
+  .music-log {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+  }
+
+  .music-log-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.5rem 1.25rem;
+    margin: 0;
+    font-size: 0.95rem;
+  }
+
+  .music-log-track {
+    min-width: 0;
+    overflow-wrap: break-word;
+  }
+
+  .music-log-time {
+    flex-shrink: 0;
+    font-size: 0.82rem;
+    color: var(--color-muted);
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 480px) {
+  .prose .music-log-row {
+    flex-direction: column;
+    gap: 0.1rem;
+  }
+}

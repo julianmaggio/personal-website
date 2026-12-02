@@ -10,8 +10,9 @@ export interface ServerEnv {
   RATE_LIMIT_MAX: number;
   RATE_LIMIT_WINDOW_MS: number;
   SITE_URL: string;
-  LASTFM_API_KEY: string | undefined;
-  LASTFM_USERNAME: string | undefined;
+  SPOTIFY_CLIENT_ID: string | undefined;
+  SPOTIFY_CLIENT_SECRET: string | undefined;
+  SPOTIFY_REFRESH_TOKEN: string | undefined;
   MUSIC_CACHE_TTL_MS: number;
 }
 
@@ -129,8 +130,9 @@ export function parseEnv(raw: RawEnv = readGlobalEnv()): ServerEnv {
       86_400_000,
     ),
     SITE_URL: parseSiteUrl(raw.SITE_URL),
-    LASTFM_API_KEY: parseOptionalString(raw.LASTFM_API_KEY),
-    LASTFM_USERNAME: parseOptionalString(raw.LASTFM_USERNAME),
+    SPOTIFY_CLIENT_ID: parseOptionalString(raw.SPOTIFY_CLIENT_ID),
+    SPOTIFY_CLIENT_SECRET: parseOptionalString(raw.SPOTIFY_CLIENT_SECRET),
+    SPOTIFY_REFRESH_TOKEN: parseOptionalString(raw.SPOTIFY_REFRESH_TOKEN),
     MUSIC_CACHE_TTL_MS: parseInteger(
       "MUSIC_CACHE_TTL_MS",
       raw.MUSIC_CACHE_TTL_MS,

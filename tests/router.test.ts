@@ -429,15 +429,18 @@ describe("core/vite/routes-codegen & sitemap", () => {
     const routes = discoverAppRoutes(appDir);
 
     const home = routes.find((r) => r.routePath === "/");
+    const music = routes.find((r) => r.routePath === "/music");
     const styleguide = routes.find((r) => r.routePath === "/styleguide");
 
     expect(home?.noIndex).toBe(false);
+    expect(music?.noIndex).toBe(false);
     expect(styleguide?.noIndex).toBe(true);
     expect(readRootMetadataBase(appDir)).toBe("https://www.julianmaggio.com");
 
     const generated = renderRoutesTypeFile(routes);
     expect(generated).toContain("export type AppRoute = ");
     expect(generated).toContain('"/"');
+    expect(generated).toContain('"/music"');
     expect(generated).toContain('"/styleguide"');
 
     const indexablePaths = routes
@@ -445,6 +448,7 @@ describe("core/vite/routes-codegen & sitemap", () => {
       .map((r) => r.routePath);
     const xml = buildSitemapXml("https://www.julianmaggio.com", indexablePaths);
     expect(xml).toContain("<loc>https://www.julianmaggio.com/</loc>");
+    expect(xml).toContain("<loc>https://www.julianmaggio.com/music</loc>");
     expect(xml).not.toContain("/styleguide");
   });
 });

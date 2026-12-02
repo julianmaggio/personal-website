@@ -1,24 +1,6 @@
+import { AppLink } from "@core/client/link";
 import { useGet } from "@core/client/snag";
-
-function formatRelativeTime(isoDate: string): string | undefined {
-  const parsed = Date.parse(isoDate);
-  if (Number.isNaN(parsed)) return undefined;
-
-  const diffSeconds = Math.max(0, Math.floor((Date.now() - parsed) / 1000));
-  if (diffSeconds < 60) return "just now";
-
-  const minutes = Math.floor(diffSeconds / 60);
-  if (minutes < 60) return `${minutes}m ago`;
-
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h ago`;
-
-  const days = Math.floor(hours / 24);
-  if (days < 30) return `${days}d ago`;
-
-  const months = Math.floor(days / 30);
-  return `${months}mo ago`;
-}
+import { formatAbsoluteTime, formatRelativeTime } from "./_lib/time";
 
 export default function HomePage() {
   const { data: music } = useGet("/api/music", {
@@ -29,6 +11,10 @@ export default function HomePage() {
   const playedAgo =
     music?.status === "recent" && music.playedAt
       ? formatRelativeTime(music.playedAt)
+      : undefined;
+  const playedTitle =
+    music?.status === "recent" && music.playedAt
+      ? formatAbsoluteTime(music.playedAt)
       : undefined;
 
   return (
@@ -65,12 +51,16 @@ export default function HomePage() {
           </a>
         </span>
 
-        {music && music.status !== "offline" && (
-          <>
-            <span className="colophon-key">
-              {music.status === "playing" ? "Listening" : "Last played"}
-            </span>
-            <span className="colophon-val" aria-live="polite">
+        <span className="colophon-key">
+          {music?.status === "playing"
+            ? "Listening"
+            : music?.status === "recent"
+              ? "Last played"
+              : "Music"}
+        </span>
+        <span className="colophon-val" aria-live="polite">
+          {music && music.status !== "offline" ? (
+            <>
               <span
                 className={
                   music.status === "playing"
@@ -86,18 +76,34 @@ export default function HomePage() {
                     target="_blank"
                     rel="noopener noreferrer"
                     className="track-link"
+                    title={music.album}
                   >
                     {music.track}
                   </a>
                 ) : (
-                  music.track
+                  <span title={music.album}>{music.track}</span>
                 )}{" "}
                 &mdash; {music.artist}
-                {playedAgo ? `, ${playedAgo}` : ""}
+                {music.status === "recent" && playedAgo && (
+                  <>
+                    ,{" "}
+                    <time
+                      className="inline-time"
+                      dateTime={music.playedAt}
+                      title={playedTitle}
+                    >
+                      {playedAgo}
+                    </time>
+                  </>
+                )}
+                <span aria-hidden="true"> &middot; </span>
+                <AppLink to="/music">music</AppLink>
               </span>
-            </span>
-          </>
-        )}
+            </>
+          ) : (
+            <AppLink to="/music">music</AppLink>
+          )}
+        </span>
       </footer>
     </main>
   );

@@ -5,7 +5,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import type { MusicStatus } from "../../src/api/routes/music";
+import type { MusicOverview, MusicStatus } from "../../src/api/routes/music";
 
 /**
  * Known GET endpoints for automatic path autocomplete and return type inference
@@ -14,6 +14,7 @@ import type { MusicStatus } from "../../src/api/routes/music";
 export interface GetEndpoints {
   "/api/health": { status: "ok"; timestamp: string };
   "/api/music": MusicStatus;
+  "/api/music/overview": MusicOverview;
 }
 
 export class ApiError extends Error {

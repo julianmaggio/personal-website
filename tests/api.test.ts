@@ -30,7 +30,9 @@ import {
 import { siteConfig } from "../site.config.js";
 import {
   createMusicRoute,
-  parseLastFmRecentTracks,
+  parseSpotifyCurrentlyPlaying,
+  parseSpotifyMostRecent,
+  parseSpotifyRecentlyPlayed,
 } from "../src/api/routes/music.js";
 
 describe("core/server/env & core/client/env", () => {
@@ -43,13 +45,14 @@ describe("core/server/env & core/client/env", () => {
     ).toBe(true);
   });
 
-  it("parses CORS_ORIGINS, rate-limit, and Last.fm settings", () => {
+  it("parses CORS_ORIGINS, rate-limit, and Spotify settings", () => {
     const parsed = parseEnv({
       CORS_ORIGINS: " https://a.example.com , https://b.example.com ",
       RATE_LIMIT_MAX: "25",
       RATE_LIMIT_WINDOW_MS: "15000",
-      LASTFM_API_KEY: " secret-key ",
-      LASTFM_USERNAME: " julian ",
+      SPOTIFY_CLIENT_ID: " client-id ",
+      SPOTIFY_CLIENT_SECRET: " client-secret ",
+      SPOTIFY_REFRESH_TOKEN: " refresh-token ",
       MUSIC_CACHE_TTL_MS: "45000",
     });
     expect(parsed.CORS_ORIGINS).toEqual([
@@ -58,8 +61,9 @@ describe("core/server/env & core/client/env", () => {
     ]);
     expect(parsed.RATE_LIMIT_MAX).toBe(25);
     expect(parsed.RATE_LIMIT_WINDOW_MS).toBe(15_000);
-    expect(parsed.LASTFM_API_KEY).toBe("secret-key");
-    expect(parsed.LASTFM_USERNAME).toBe("julian");
+    expect(parsed.SPOTIFY_CLIENT_ID).toBe("client-id");
+    expect(parsed.SPOTIFY_CLIENT_SECRET).toBe("client-secret");
+    expect(parsed.SPOTIFY_REFRESH_TOKEN).toBe("refresh-token");
     expect(parsed.MUSIC_CACHE_TTL_MS).toBe(45_000);
   });
 
@@ -287,6 +291,9 @@ describe("Elysia API", () => {
     expect(spec.paths["/"]?.get?.responses?.["418"]).toBeDefined();
     expect(spec.paths["/health"]?.get?.responses?.["200"]).toBeDefined();
     expect(spec.paths["/music"]?.get?.responses?.["200"]).toBeDefined();
+    expect(
+      spec.paths["/music/overview"]?.get?.responses?.["200"],
+    ).toBeDefined();
   });
 
   it("disables OpenAPI docs when ENABLE_API_DOCS is false", async () => {
@@ -364,102 +371,165 @@ describe("Elysia API", () => {
     const music = await client.api.music.get();
     expect(music.error).toBeNull();
     expect(music.data?.status).toBe("offline");
+
+    const overview = await client.api.music.overview.get();
+    expect(overview.error).toBeNull();
+    expect(overview.data).toEqual({
+      configured: false,
+      nowPlaying: { status: "offline" },
+      recent: [],
+    });
   });
 
-  it("parses Last.fm payloads and caches /api/music with stale fallback on errors", async () => {
+  it("parses Spotify payloads, caches OAuth tokens and responses, retries on 401, and falls back safely on errors", async () => {
     expect(
-      parseLastFmRecentTracks({
-        recenttracks: {
-          track: [
-            {
-              name: "Nude",
-              artist: { "#text": "Radiohead" },
-              url: "https://www.last.fm/music/Radiohead/_/Nude",
-              "@attr": { nowplaying: "true" },
-            },
-          ],
+      parseSpotifyCurrentlyPlaying({
+        is_playing: true,
+        currently_playing_type: "track",
+        item: {
+          name: "READY TO FLY",
+          artists: [{ name: "Masayoshi Takanaka" }],
+          album: { name: "TAKANAKA" },
+          external_urls: {
+            spotify: "https://open.spotify.com/track/6974s3EIddg6dK8U7ycAMR",
+          },
         },
       }),
     ).toEqual({
       status: "playing",
-      track: "Nude",
-      artist: "Radiohead",
-      url: "https://www.last.fm/music/Radiohead/_/Nude",
+      track: "READY TO FLY",
+      artist: "Masayoshi Takanaka",
+      album: "TAKANAKA",
+      url: "https://open.spotify.com/track/6974s3EIddg6dK8U7ycAMR",
     });
 
-    // Rejects non-http(s) URLs and parses single-object Last.fm responses
+    // Paused tracks and non-track items (podcasts/ads) do not report as "playing"
     expect(
-      parseLastFmRecentTracks({
-        recenttracks: {
+      parseSpotifyCurrentlyPlaying({
+        is_playing: false,
+        currently_playing_type: "track",
+        item: { name: "Nude", artists: [{ name: "Radiohead" }] },
+      }),
+    ).toBeNull();
+    expect(
+      parseSpotifyCurrentlyPlaying({
+        is_playing: true,
+        currently_playing_type: "episode",
+        item: null,
+      }),
+    ).toBeNull();
+
+    const sampleRecentPayload = {
+      items: [
+        {
+          played_at: "2026-12-02T14:40:36.000Z",
           track: {
             name: "Midnight City",
-            artist: { "#text": "M83" },
-            url: "javascript:alert(1)",
-            date: { uts: "1700000000" },
+            artists: [{ name: "M83" }, { name: "Guest" }],
+            album: { name: "Hurry Up, We're Dreaming" },
+            external_urls: { spotify: "javascript:alert(1)" },
           },
         },
-      }),
-    ).toEqual({
+        {
+          played_at: "2026-12-02T14:30:00.000Z",
+          track: {
+            name: "Wait",
+            artists: [{ name: "M83" }],
+            external_urls: { spotify: "https://open.spotify.com/track/wait" },
+          },
+        },
+      ],
+    };
+
+    expect(parseSpotifyMostRecent(sampleRecentPayload)).toEqual({
       status: "recent",
       track: "Midnight City",
-      artist: "M83",
-      playedAt: new Date(1_700_000_000 * 1000).toISOString(),
+      artist: "M83, Guest",
+      album: "Hurry Up, We're Dreaming",
+      playedAt: "2026-12-02T14:40:36.000Z",
     });
+    expect(parseSpotifyRecentlyPlayed(sampleRecentPayload, 10)).toHaveLength(2);
+    expect(parseSpotifyMostRecent({})).toEqual({ status: "offline" });
 
-    expect(parseLastFmRecentTracks({})).toEqual({ status: "offline" });
-
-    // Live route caching, TTL refresh, and stale fallback on upstream errors
+    // Live route token caching, 401 retry, 204 fallback, overview, and error handling
     let clock = 1_000_000;
-    let fetchCalls = 0;
-    const responses: Array<() => Promise<Response>> = [
-      async () =>
-        Response.json({
-          recenttracks: {
-            track: [
-              {
-                name: "Nude",
-                artist: { "#text": "Radiohead" },
-                url: "https://www.last.fm/music/Radiohead/_/Nude",
-                "@attr": { nowplaying: "true" },
-              },
-            ],
-          },
-        }),
-      async () =>
-        Response.json({
-          recenttracks: {
-            track: [
-              {
-                name: "Midnight City",
-                artist: { "#text": "M83" },
-                date: { uts: "1700000000" },
-              },
-            ],
-          },
-        }),
-      async () => new Response("upstream down", { status: 503 }),
-    ];
+    let mode: "playing" | "recent" | "down" = "playing";
+    let tokenCalls = 0;
+    let forceUnauthorizedOnce = false;
+    const apiUrls: string[] = [];
+    const loggedErrors: unknown[] = [];
 
     const musicApp = new Elysia().use(
       createMusicRoute({
-        apiKey: "test-key",
-        username: "julian",
+        clientId: "test-client",
+        clientSecret: "test-secret",
+        refreshToken: "test-refresh",
         cacheTtlMs: 30_000,
         now: () => clock,
-        fetchImpl: async () => {
-          const next = responses[fetchCalls++];
-          if (!next) throw new Error("unexpected fetch");
-          return next();
+        onError: (err) => loggedErrors.push(err),
+        fetchImpl: async (input, init) => {
+          const url = typeof input === "string" ? input : input.toString();
+
+          if (url === "https://accounts.spotify.com/api/token") {
+            tokenCalls += 1;
+            const authHeader = new Headers(init?.headers).get("authorization");
+            expect(authHeader).toBe(
+              `Basic ${Buffer.from("test-client:test-secret").toString("base64")}`,
+            );
+            return Response.json({
+              access_token: `access-token-${tokenCalls}`,
+              expires_in: 3600,
+            });
+          }
+
+          apiUrls.push(url);
+
+          if (forceUnauthorizedOnce) {
+            forceUnauthorizedOnce = false;
+            return new Response("expired", { status: 401 });
+          }
+
+          if (mode === "down") {
+            return new Response("upstream down", { status: 503 });
+          }
+
+          if (url.endsWith("/currently-playing")) {
+            if (mode === "recent") {
+              return new Response(null, { status: 204 });
+            }
+            return Response.json({
+              is_playing: true,
+              currently_playing_type: "track",
+              item: {
+                name: "Nude",
+                artists: [{ name: "Radiohead" }],
+                album: { name: "In Rainbows" },
+                external_urls: {
+                  spotify: "https://open.spotify.com/track/nude",
+                },
+              },
+            });
+          }
+
+          if (url.includes("/recently-played?")) {
+            return Response.json(sampleRecentPayload);
+          }
+
+          throw new Error(`unexpected fetch: ${url}`);
         },
       }),
     );
 
-    // Concurrent requests within TTL share a single upstream fetch
+    // Concurrent /music requests share 1 token refresh and 1 parallel API fan-out
     const [r1, r2] = await Promise.all([
       musicApp.handle(new Request("http://localhost/music")),
       musicApp.handle(new Request("http://localhost/music")),
     ]);
-    expect(fetchCalls).toBe(1);
+    expect(tokenCalls).toBe(1);
+    expect(apiUrls).toEqual([
+      "https://api.spotify.com/v1/me/player/currently-playing",
+      "https://api.spotify.com/v1/me/player/recently-played?limit=1",
+    ]);
     expect(r1.headers.get("cache-control")).toBe(
       "public, max-age=0, s-maxage=30, stale-while-revalidate=120",
     );
@@ -467,36 +537,103 @@ describe("Elysia API", () => {
       status: "playing",
       track: "Nude",
       artist: "Radiohead",
-      url: "https://www.last.fm/music/Radiohead/_/Nude",
+      album: "In Rainbows",
+      url: "https://open.spotify.com/track/nude",
     });
     expect(await r2.json()).toEqual({
       status: "playing",
       track: "Nude",
       artist: "Radiohead",
-      url: "https://www.last.fm/music/Radiohead/_/Nude",
+      album: "In Rainbows",
+      url: "https://open.spotify.com/track/nude",
     });
 
-    // Advance past TTL -> fetches recent track
+    // Advance past 30s music TTL (still within 1h token TTL) -> reuses cached access token & handles 204
     clock += 31_000;
+    mode = "recent";
     const r3 = await musicApp.handle(new Request("http://localhost/music"));
-    expect(fetchCalls).toBe(2);
+    expect(tokenCalls).toBe(1);
     expect(await r3.json()).toEqual({
       status: "recent",
       track: "Midnight City",
-      artist: "M83",
-      playedAt: new Date(1_700_000_000 * 1000).toISOString(),
+      artist: "M83, Guest",
+      album: "Hurry Up, We're Dreaming",
+      playedAt: "2026-12-02T14:40:36.000Z",
     });
 
-    // Upstream failure falls back to previous cached track cleanly
+    // 401 from Spotify triggers a single transparent token refresh retry
     clock += 31_000;
+    mode = "playing";
+    forceUnauthorizedOnce = true;
     const r4 = await musicApp.handle(new Request("http://localhost/music"));
-    expect(fetchCalls).toBe(3);
-    expect(r4.status).toBe(200);
+    expect(tokenCalls).toBe(2);
     expect(await r4.json()).toEqual({
-      status: "recent",
-      track: "Midnight City",
-      artist: "M83",
-      playedAt: new Date(1_700_000_000 * 1000).toISOString(),
+      status: "playing",
+      track: "Nude",
+      artist: "Radiohead",
+      album: "In Rainbows",
+      url: "https://open.spotify.com/track/nude",
+    });
+
+    // Upstream failure logs the error and falls back to previous cached track cleanly
+    clock += 31_000;
+    mode = "down";
+    const r5 = await musicApp.handle(new Request("http://localhost/music"));
+    expect(loggedErrors).toHaveLength(1);
+    expect(r5.status).toBe(200);
+    expect(await r5.json()).toEqual({
+      status: "playing",
+      track: "Nude",
+      artist: "Radiohead",
+      album: "In Rainbows",
+      url: "https://open.spotify.com/track/nude",
+    });
+
+    // Cold upstream failure returns no-store so edge doesn't cache an accidental offline
+    const coldFailApp = new Elysia().use(
+      createMusicRoute({
+        clientId: "test-client",
+        clientSecret: "test-secret",
+        refreshToken: "test-refresh",
+        onError: () => {},
+        fetchImpl: async () => new Response("down", { status: 503 }),
+      }),
+    );
+    const coldRes = await coldFailApp.handle(
+      new Request("http://localhost/music"),
+    );
+    expect(coldRes.headers.get("cache-control")).toBe("no-store");
+    expect(await coldRes.json()).toEqual({ status: "offline" });
+
+    // /music/overview returns live status + recent listens
+    mode = "playing";
+    const overviewRes = await musicApp.handle(
+      new Request("http://localhost/music/overview"),
+    );
+    expect(overviewRes.status).toBe(200);
+    expect(await overviewRes.json()).toEqual({
+      configured: true,
+      nowPlaying: {
+        status: "playing",
+        track: "Nude",
+        artist: "Radiohead",
+        album: "In Rainbows",
+        url: "https://open.spotify.com/track/nude",
+      },
+      recent: [
+        {
+          track: "Midnight City",
+          artist: "M83, Guest",
+          album: "Hurry Up, We're Dreaming",
+          playedAt: "2026-12-02T14:40:36.000Z",
+        },
+        {
+          track: "Wait",
+          artist: "M83",
+          url: "https://open.spotify.com/track/wait",
+          playedAt: "2026-12-02T14:30:00.000Z",
+        },
+      ],
     });
   });
 });
