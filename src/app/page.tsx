@@ -51,6 +51,11 @@ export default function HomePage() {
           </a>
         </span>
 
+        <span className="colophon-key">Writing</span>
+        <span className="colophon-val">
+          <AppLink to="/notes">notes</AppLink>
+        </span>
+
         <span className="colophon-key">
           {music?.status === "playing"
             ? "Listening"

@@ -39,7 +39,7 @@ bun dev
 
 ### Local URLs
 
-- **Client UI:** `http://localhost:5173` (plus unlisted `/styleguide` typography & theme reference)
+- **Client UI:** `http://localhost:5173` (`/`, `/music`, `/notes`, `/notes/styleguide`)
 - **API Base:** `http://localhost:3000/api`
 - **Health Check:** `http://localhost:3000/api/health`
 - **Interactive Docs:** `http://localhost:3000/api/docs`
@@ -67,13 +67,15 @@ Daily work lives in **`src/`** and **`site.config.ts`**; framework plumbing live
 │   ├── app/                  # File-based frontend routes (Next.js App Router style)
 │   │   ├── layout.tsx        # Root layout ({ children }) — no main.tsx needed
 │   │   ├── page.tsx          # /
-│   │   ├── styleguide/       # /styleguide (unlisted noIndex typography & theme reference)
+│   │   ├── music/            # /music (Spotify live listening log)
+│   │   ├── notes/            # /notes & /notes/[slug] (MDX notes + /notes/styleguide)
 │   │   ├── error.tsx         # Route error boundary
 │   │   └── not-found.tsx     # 404 fallback
+│   ├── content/notes/        # MDX notes compiled at build time
 │   ├── api/                  # Backend API routes
 │   │   ├── index.ts          # Explicit route mounting
-│   │   └── routes/           # health.ts, welcome.ts
-│   └── styles/               # Modular SCSS (_tokens, _reset, _prose)
+│   │   └── routes/           # health.ts, welcome.ts, music.ts, og.ts
+│   └── styles/               # Modular SCSS (_tokens, _reset, _prose, _music, _notes, _print)
 ├── site.config.ts            # Brand, SEO, defaultTheme, and API metadata
 ├── public/                   # favicon.svg, robots.txt
 ├── tests/                    # Bun API, static server & router test suites

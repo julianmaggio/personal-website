@@ -1,11 +1,24 @@
 import { AppLink } from "@core/client/link";
 import type { Metadata } from "@core/client/meta";
 import { useGet } from "@core/client/snag";
+import { buildOgMetadata } from "../_lib/og";
 import { formatAbsoluteTime, formatRelativeTime } from "../_lib/time";
+
+const musicOg = buildOgMetadata({
+  title: "Music",
+  eyebrow: "Listening log",
+  description: "Live listening status and recent tracks from Spotify.",
+});
 
 export const metadata: Metadata = {
   title: "Music",
   description: "Live listening status and recent tracks from Spotify.",
+  openGraph: {
+    images: musicOg.openGraphImages,
+  },
+  twitter: {
+    images: musicOg.twitterImages,
+  },
 };
 
 export default function MusicPage() {

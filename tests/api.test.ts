@@ -294,6 +294,7 @@ describe("Elysia API", () => {
     expect(
       spec.paths["/music/overview"]?.get?.responses?.["200"],
     ).toBeDefined();
+    expect(spec.paths["/og"]?.get).toBeDefined();
   });
 
   it("disables OpenAPI docs when ENABLE_API_DOCS is false", async () => {
@@ -636,6 +637,32 @@ describe("Elysia API", () => {
       ],
     });
   });
+
+  it("renders cached 1200x630 PNG social preview cards on GET /api/og", async () => {
+    const res = await devApp.handle(
+      new Request(
+        "http://localhost/api/og?title=Building+this+site&eyebrow=Note&description=Minimal+Bun+and+MDX+stack&theme=dark",
+      ),
+    );
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("image/png");
+    expect(res.headers.get("cache-control")).toContain("s-maxage=604800");
+
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    // Valid PNG magic header + IHDR dimensions (1200x630)
+    expect(Array.from(bytes.slice(0, 8))).toEqual([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+    ]);
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    expect(view.getUint32(16)).toBe(1200);
+    expect(view.getUint32(20)).toBe(630);
+
+    // Invalid theme query is rejected
+    const badThemeRes = await devApp.handle(
+      new Request("http://localhost/api/og?theme=neon"),
+    );
+    expect(badThemeRes.status).toBe(422);
+  });
 });
 
 describe("core/server/static (standalone full-stack handler)", () => {
@@ -651,6 +678,7 @@ describe("core/server/static (standalone full-stack handler)", () => {
     const vercelConfig = JSON.parse(
       readFileSync(resolve(process.cwd(), "vercel.json"), "utf8"),
     ) as {
+      functions?: Record<string, { includeFiles?: string }>;
       headers: Array<{
         source: string;
         headers: Array<{ key: string; value: string }>;
@@ -680,6 +708,13 @@ describe("core/server/static (standalone full-stack handler)", () => {
     expect(
       vercelConfig.rewrites.find((r) => r.source === "/(.*)")?.destination,
     ).toBe("/_shell.html");
+
+    // Vercel schema rejects function includeFiles globs longer than 256 chars
+    for (const fnConfig of Object.values(vercelConfig.functions ?? {})) {
+      if (fnConfig.includeFiles !== undefined) {
+        expect(fnConfig.includeFiles.length).toBeLessThanOrEqual(256);
+      }
+    }
   });
 
   it("serves static assets with br/gzip compression, prerendered routes, _shell.html fallback, and delegates /api/*", async () => {

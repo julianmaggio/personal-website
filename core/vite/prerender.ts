@@ -9,6 +9,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import react from "@vitejs/plugin-react";
 import { build as viteBuild, type Plugin } from "vite";
+import { createMdxPlugin } from "./mdx.ts";
 import { discoverAppRoutes } from "./routes-codegen.ts";
 
 export interface PrerenderMetaTag {
@@ -100,7 +101,10 @@ interface SsrEntryModule {
   renderRoute(pathname: string): Promise<PrerenderResult>;
 }
 
-export function prerenderPlugin(appDir: string): Plugin {
+export function prerenderPlugin(
+  appDir: string,
+  getExtraPaths?: () => readonly string[],
+): Plugin {
   let rootDir = process.cwd();
   let outDir = "dist";
   let isSsrBuild = false;
@@ -127,10 +131,15 @@ export function prerenderPlugin(appDir: string): Plugin {
       // Preserve an empty-root SPA shell for dynamic routes and 404 fallbacks.
       writeFileSync(join(outDir, "_shell.html"), shellHtml, "utf8");
 
-      const staticRoutes = discoverAppRoutes(appDir).filter(
-        (route) => !route.isDynamic,
-      );
-      if (staticRoutes.length === 0) {
+      const staticPaths = [
+        ...new Set([
+          ...discoverAppRoutes(appDir)
+            .filter((route) => !route.isDynamic)
+            .map((route) => route.routePath),
+          ...(getExtraPaths ? getExtraPaths() : []),
+        ]),
+      ];
+      if (staticPaths.length === 0) {
         return;
       }
 
@@ -144,7 +153,7 @@ export function prerenderPlugin(appDir: string): Plugin {
           configFile: false,
           root: rootDir,
           logLevel: "silent",
-          plugins: [react()],
+          plugins: [createMdxPlugin(), react()],
           resolve: {
             alias: {
               "@": fileURLToPath(new URL("../../src", import.meta.url)),
@@ -171,23 +180,23 @@ export function prerenderPlugin(appDir: string): Plugin {
         const entryUrl = `${pathToFileURL(builtEntry).href}?t=${Date.now()}`;
         const ssrModule = (await import(entryUrl)) as SsrEntryModule;
 
-        for (const route of staticRoutes) {
-          const rendered = await ssrModule.renderRoute(route.routePath);
+        for (const routePath of staticPaths) {
+          const rendered = await ssrModule.renderRoute(routePath);
           if (rendered.skipped) {
             continue;
           }
 
           const finalHtml = applyPrerenderedHtml(
             shellHtml,
-            route.routePath,
+            routePath,
             rendered.appHtml,
             rendered.headMeta,
           );
 
           const targetPath =
-            route.routePath === "/"
+            routePath === "/"
               ? indexPath
-              : join(outDir, route.routePath.replace(/^\/+/, ""), "index.html");
+              : join(outDir, routePath.replace(/^\/+/, ""), "index.html");
           mkdirSync(dirname(targetPath), { recursive: true });
           writeFileSync(targetPath, finalHtml, "utf8");
         }

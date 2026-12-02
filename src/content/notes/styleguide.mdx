@@ -1,0 +1,94 @@
+---
+title: Notes on this site's typography & style
+date: 2026-12-01
+description: How the warm paper palette, prose rules, and MDX writing setup behind julianmaggio.com fit together.
+---
+
+import { ThemeSwitcher } from "@/app/notes/_components/ThemeSwitcher";
+
+This site is built to read like a quiet printed page — mostly plain text, a single `580px` serif column, and almost no UI chrome. This note doubles as a living reference for the everyday prose styles defined across `_tokens.scss`, `_prose.scss`, and `_print.scss`.
+
+<ThemeSwitcher />
+
+## Palette & theming
+
+Instead of stark `#ffffff` white and `#000000` black, both themes sit on slightly warm neutrals: `#faf8f5` paper in light mode and `#161513` charcoal in dark mode. By default the theme follows your OS preference (`system`), and pressing <kbd>D</kbd> anywhere toggles between light and dark without a flash.
+
+Inline code pills automatically show a clickable swatch whenever they contain a CSS color — whether hex (`#0044cc`, `#2f855a73`), functional syntax (`rgba(47, 133, 90, 0.45)`, `oklch(0.62 0.14 155)`), or live design tokens like `--color-link` and `--color-border`.[^1]
+
+| Token             | Role            | Light     | Dark      |
+| :---------------- | :-------------- | :-------- | :-------- |
+| `--color-bg`      | Page background | `#faf8f5` | `#161513` |
+| `--color-fg`      | Primary ink     | `#222222` | `#edeae4` |
+| `--color-muted`   | Secondary ink   | `#555555` | `#a6a097` |
+| `--color-link`    | Links & focus   | `#0044cc` | `#7aa7ff` |
+| `--color-border`  | Hairline rules  | `#e0dad0` | `#2e2b27` |
+| `--color-code-bg` | Code surface    | `#f2ede4` | `#22201d` |
+
+## Prose, links & emphasis
+
+Standard Markdown carries almost everything: **strong emphasis**, _italics_, ~~struck-through thoughts~~, <mark>highlighted passages</mark>, and inline `code()` for identifiers. File names like `src/app/page.tsx`, `styleguide.mdx`, and `package.json` automatically pick up a quiet language-colored dot so paths stand apart from ordinary code.
+
+Links inside `.prose` carry subtle typographic markers skipped by screen readers: [section anchors](#palette-theming), [internal pages](/music), and [external sites](https://elysiajs.com). Hovering any section heading also reveals a clickable `#` permalink that copies the direct URL.
+
+> [!NOTE]
+> Callouts use plain GitHub-style Markdown (`> [!NOTE]`, `> [!TIP]`, `> [!WARNING]`) and tint softly against the active theme so inline pills like `_prose.scss` remain crisp inside them.
+
+### Lists & working checklists
+
+Unordered and ordered lists keep muted markers so the text stays front and center:
+
+- Keep each note in `src/content/notes/` as a plain `.mdx` file with `title`, `date`, and `description` frontmatter.
+- Run `bun run build{:bash}` to prerender every published note and update `sitemap.xml`.
+- Keep drafts private with `draft: true` until they are ready to ship.
+
+1. Write in plain Markdown first.
+2. Reach for JSX only when an interactive piece genuinely helps.
+3. Let build-time prerendering serve static HTML by default.
+
+And for tracking small tasks inside notes, GFM checklists work out of the box:
+
+- [x] Warm light & dark tokens with OS-default `system` theme
+- [x] Build-time syntax highlighting and dynamic `/api/og` cards
+- [x] Print stylesheet tuned for clean paper & PDF output
+- [ ] Publish more writing
+
+## Code & callouts
+
+When a short expression benefits from syntax color inline, appending `{:lang}` highlights just that snippet — for instance `const ready = true{:ts}` or `text-wrap: balance{:css}` — while regular `code()` stays uncolored.
+
+Fenced blocks are highlighted at build time with Shiki's dual `vitesse-light` / `vitesse-dark` palettes, optional `title="..."` headers, `{line}` highlights, opt-in `showLineNumbers`, and a copy button:
+
+```ts title="src/app/page.tsx" showLineNumbers {4-6}
+import { api } from "@core/client/api";
+
+const { data, error } = await api.api.music.get();
+if (!error && data.status === "playing") {
+  console.log(`Now playing: ${data.track} — ${data.artist}`);
+}
+```
+
+Before/after edits can mark added or removed lines inline using `// [!code ++]` and `// [!code --]`:
+
+```ts title="site.config.ts"
+export const siteConfig = {
+  name: "Julian Maggio",
+  defaultTheme: "light", // [!code --]
+  defaultTheme: "system", // [!code ++]
+} as const;
+```
+
+> [!TIP]
+> Press <kbd>Cmd</kbd> / <kbd>Ctrl</kbd> + <kbd>P</kbd> to preview `_print.scss` — pages switch to warm paper-friendly light typography, preserve callout tints and syntax colors, and expand external URLs inline.
+
+> Simplicity is prerequisite for reliability.
+>
+> <cite>Edsger W. Dijkstra</cite>
+
+---
+
+Everything here is generated statically at build time with zero runtime Markdown or syntax-highlighting JavaScript shipped to the browser.[^2]
+
+[^1]: Translucent swatches render over a micro-checkerboard so alpha values stay visible in both themes.
+
+[^2]: Adding a new note is just dropping another `.mdx` file into `src/content/notes/`.

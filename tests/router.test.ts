@@ -1,5 +1,7 @@
 import { describe, expect, it } from "bun:test";
-import { resolve } from "node:path";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { matchRoutes } from "react-router";
 import {
   applyTitleTemplate,
@@ -17,6 +19,7 @@ import {
   type PageModule,
 } from "../core/client/router-core.js";
 import { inlineCssLinks } from "../core/vite/inline-css.ts";
+import { discoverNoteRoutes } from "../core/vite/mdx.ts";
 import { applyPrerenderedHtml } from "../core/vite/prerender.ts";
 import {
   discoverAppRoutes,
@@ -25,6 +28,8 @@ import {
   routeFromRelativeDir,
 } from "../core/vite/routes-codegen.ts";
 import { buildSitemapXml } from "../core/vite/sitemap.ts";
+import { resolveCssColorSwatch } from "../src/app/_lib/color.ts";
+import { detectCodeFileKind } from "../src/app/_lib/file-badge.ts";
 
 function makeLayout(label: string): LayoutModule {
   const Layout = ({ children }: LayoutProps) => children;
@@ -424,31 +429,119 @@ describe("core/vite/routes-codegen & sitemap", () => {
     });
   });
 
-  it("discovers real src/app routes, flags noIndex on /styleguide, and generates sitemap XML", () => {
+  it("discovers real src/app routes, MDX notes, noIndex flags, and generates sitemap XML", () => {
     const appDir = resolve(process.cwd(), "src/app");
+    const notesDir = resolve(process.cwd(), "src/content/notes");
     const routes = discoverAppRoutes(appDir);
+    const notePaths = discoverNoteRoutes(notesDir);
 
     const home = routes.find((r) => r.routePath === "/");
     const music = routes.find((r) => r.routePath === "/music");
-    const styleguide = routes.find((r) => r.routePath === "/styleguide");
+    const notes = routes.find((r) => r.routePath === "/notes");
 
     expect(home?.noIndex).toBe(false);
     expect(music?.noIndex).toBe(false);
-    expect(styleguide?.noIndex).toBe(true);
+    expect(notes?.noIndex).toBe(false);
+    expect(notePaths).toContain("/notes/styleguide");
     expect(readRootMetadataBase(appDir)).toBe("https://www.julianmaggio.com");
 
     const generated = renderRoutesTypeFile(routes);
     expect(generated).toContain("export type AppRoute = ");
     expect(generated).toContain('"/"');
     expect(generated).toContain('"/music"');
-    expect(generated).toContain('"/styleguide"');
+    expect(generated).toContain('"/notes"');
+    expect(generated).toContain("`/notes/${string}`");
 
-    const indexablePaths = routes
-      .filter((r) => !r.isDynamic && !r.noIndex)
-      .map((r) => r.routePath);
+    const indexablePaths = [
+      ...routes
+        .filter((r) => !r.isDynamic && !r.noIndex)
+        .map((r) => r.routePath),
+      ...notePaths,
+    ];
     const xml = buildSitemapXml("https://www.julianmaggio.com", indexablePaths);
     expect(xml).toContain("<loc>https://www.julianmaggio.com/</loc>");
     expect(xml).toContain("<loc>https://www.julianmaggio.com/music</loc>");
-    expect(xml).not.toContain("/styleguide");
+    expect(xml).toContain("<loc>https://www.julianmaggio.com/notes</loc>");
+    expect(xml).toContain(
+      "<loc>https://www.julianmaggio.com/notes/styleguide</loc>",
+    );
+
+    // Verify noIndex route detection and MDX draft exclusion
+    const tempRoot = mkdtempSync(join(tmpdir(), "routes-test-"));
+    try {
+      const tempApp = join(tempRoot, "app");
+      const tempNotes = join(tempRoot, "notes");
+      mkdirSync(join(tempApp, "private"), { recursive: true });
+      mkdirSync(tempNotes, { recursive: true });
+      writeFileSync(
+        join(tempApp, "private", "page.tsx"),
+        `export const metadata = { robots: { index: false } }; export default function P() { return null; }`,
+      );
+      writeFileSync(
+        join(tempNotes, "published.mdx"),
+        `---\ntitle: Published\n---\nHello`,
+      );
+      writeFileSync(
+        join(tempNotes, "wip.mdx"),
+        `---\ntitle: WIP\ndraft: true\n---\nSecret`,
+      );
+
+      expect(discoverAppRoutes(tempApp)[0]?.noIndex).toBe(true);
+      expect(discoverNoteRoutes(tempNotes)).toEqual(["/notes/published"]);
+    } finally {
+      rmSync(tempRoot, { recursive: true, force: true });
+    }
+  });
+
+  it("detects valid CSS color notations and color tokens without false positives", () => {
+    expect(resolveCssColorSwatch("#faf8f5")).toBe("#faf8f5");
+    expect(resolveCssColorSwatch("#2f855a73")).toBe("#2f855a73");
+    expect(resolveCssColorSwatch("rgb(47, 133, 90)")).toBe("rgb(47, 133, 90)");
+    expect(resolveCssColorSwatch("rgba(47, 133, 90, 0.45)")).toBe(
+      "rgba(47, 133, 90, 0.45)",
+    );
+    expect(resolveCssColorSwatch("hsl(220 100% 40% / 80%)")).toBe(
+      "hsl(220 100% 40% / 80%)",
+    );
+    expect(resolveCssColorSwatch("hwb(38 15% 20% / 70%)")).toBe(
+      "hwb(38 15% 20% / 70%)",
+    );
+    expect(resolveCssColorSwatch("oklch(0.62 0.14 155)")).toBe(
+      "oklch(0.62 0.14 155)",
+    );
+    expect(resolveCssColorSwatch("oklab(0.65 -0.1 0.08 / 60%)")).toBe(
+      "oklab(0.65 -0.1 0.08 / 60%)",
+    );
+    expect(resolveCssColorSwatch("color(display-p3 0.2 0.5 0.9)")).toBe(
+      "color(display-p3 0.2 0.5 0.9)",
+    );
+    expect(
+      resolveCssColorSwatch("color-mix(in oklch, #0044cc 65%, white)"),
+    ).toBe("color-mix(in oklch, #0044cc 65%, white)");
+    expect(resolveCssColorSwatch("var(--color-bg)")).toBe("var(--color-bg)");
+    expect(resolveCssColorSwatch("--color-link")).toBe("var(--color-link)");
+
+    // Rejects non-color code, invalid hex lengths, and unsafe strings
+    expect(resolveCssColorSwatch("code()")).toBeNull();
+    expect(resolveCssColorSwatch("#12345")).toBeNull();
+    expect(resolveCssColorSwatch("red")).toBeNull();
+    expect(resolveCssColorSwatch("--font-mono")).toBeNull();
+    expect(resolveCssColorSwatch("rgb(0,0,0); background: url(x)")).toBeNull();
+  });
+
+  it("detects inline file paths and dotfiles without false positives", () => {
+    expect(detectCodeFileKind("_print.scss")).toBe("style");
+    expect(detectCodeFileKind("src/app/page.tsx")).toBe("ts");
+    expect(detectCodeFileKind("src/app/notes/[slug]/page.tsx")).toBe("ts");
+    expect(detectCodeFileKind("styleguide.mdx")).toBe("mdx");
+    expect(detectCodeFileKind("package.json")).toBe("config");
+    expect(detectCodeFileKind(".env.local")).toBe("config");
+    expect(detectCodeFileKind("index.html")).toBe("web");
+    expect(detectCodeFileKind("deploy.sh")).toBe("shell");
+
+    expect(detectCodeFileKind("api.music.get()")).toBeNull();
+    expect(detectCodeFileKind("https://example.com/app.ts")).toBeNull();
+    expect(detectCodeFileKind("hello@julianmaggio.com")).toBeNull();
+    expect(detectCodeFileKind("data.status")).toBeNull();
   });
 });

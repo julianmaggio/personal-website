@@ -3,7 +3,10 @@ import type { Metadata } from "@core/client/meta";
 import { RouteProgress } from "@core/client/RouteProgress";
 import { useThemeShortcut } from "@core/client/theme";
 import { VercelTelemetry } from "@core/client/VercelTelemetry";
+import { buildOgMetadata } from "./_lib/og";
 import "@/styles/main.scss";
+
+const defaultOg = buildOgMetadata({ alt: "Julian Maggio" });
 
 export const metadata: Metadata = {
   metadataBase: "https://www.julianmaggio.com",
@@ -19,9 +22,11 @@ export const metadata: Metadata = {
     type: "website",
     siteName: "Julian Maggio",
     locale: "en_US",
+    images: defaultOg.openGraphImages,
   },
   twitter: {
-    card: "summary",
+    card: "summary_large_image",
+    images: defaultOg.twitterImages,
   },
   themeColor: [
     { media: "(prefers-color-scheme: light)", color: "#faf8f5" },

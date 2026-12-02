@@ -4,6 +4,7 @@ import react from "@vitejs/plugin-react";
 import { siteConfig } from "../../site.config.ts";
 import { THEME_INIT_SCRIPT } from "../shared/csp.ts";
 import { inlineSmallCssPlugin } from "./inline-css.ts";
+import { createMdxPlugin, discoverNoteRoutes } from "./mdx.ts";
 import { prerenderPlugin } from "./prerender.ts";
 import { readRootMetadataBase, routesCodegenPlugin } from "./routes-codegen.ts";
 import { sitemapPlugin } from "./sitemap.ts";
@@ -26,11 +27,15 @@ function themeBootstrapPlugin(defaultTheme: string): Plugin {
 export function createViteConfig(overrides: UserConfig = {}): UserConfig {
   const apiTarget = process.env.API_URL ?? "http://localhost:3000";
   const appDir = fileURLToPath(new URL("../../src/app", import.meta.url));
+  const notesDir = fileURLToPath(
+    new URL("../../src/content/notes", import.meta.url),
+  );
   const routesOutFile = fileURLToPath(
     new URL("../client/routes.gen.d.ts", import.meta.url),
   );
   const sitemapBaseUrl =
     process.env.SITE_URL ?? readRootMetadataBase(appDir) ?? siteConfig.url;
+  const resolveExtraStaticPaths = () => discoverNoteRoutes(notesDir);
   const { plugins, resolve, server, preview, build, define, ...rest } =
     overrides;
 
@@ -62,12 +67,13 @@ export function createViteConfig(overrides: UserConfig = {}): UserConfig {
       ...define,
     },
     plugins: [
+      createMdxPlugin(),
       react(),
       themeBootstrapPlugin(siteConfig.defaultTheme),
       inlineSmallCssPlugin(),
       routesCodegenPlugin(appDir, routesOutFile),
-      sitemapPlugin(appDir, sitemapBaseUrl),
-      prerenderPlugin(appDir),
+      sitemapPlugin(appDir, sitemapBaseUrl, resolveExtraStaticPaths),
+      prerenderPlugin(appDir, resolveExtraStaticPaths),
       ...(plugins ?? []),
     ],
     resolve: {

@@ -7,6 +7,26 @@
   --color-link-hover: #002277;
   --color-border: #e0dad0;
   --color-code-bg: #f2ede4;
+  --color-code-header: #eae3d7;
+  --color-code-inline-border: rgba(0, 0, 0, 0.08);
+  --color-code-highlight: rgba(176, 138, 66, 0.13);
+  --color-code-highlight-border: #b08a42;
+  --color-diff-add-bg: rgba(47, 133, 90, 0.11);
+  --color-diff-add-border: #2f855a;
+  --color-diff-remove-bg: rgba(168, 50, 50, 0.11);
+  --color-diff-remove-border: #a83232;
+  --color-file-ts: #3178c6;
+  --color-file-js: #b58900;
+  --color-file-style: #b04a77;
+  --color-file-mdx: #2f855a;
+  --color-file-config: #8c6d46;
+  --color-file-web: #c05621;
+  --color-file-shell: #2b7a78;
+  --color-callout-note: #3b6ea5;
+  --color-callout-tip: #2f855a;
+  --color-callout-important: #6b52ae;
+  --color-callout-warning: #9a6700;
+  --color-callout-caution: #a83232;
   --color-surface: #ffffff;
   --color-selection-bg: #e8e0d5;
   --color-scrollbar-thumb: #d0c8bc;
@@ -19,7 +39,9 @@
 
   /* Typography */
   --font-serif: Georgia, Cambria, "Times New Roman", Times, serif;
-  --font-mono: "Courier New", Courier, monospace;
+  --font-mono:
+    ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, "Liberation Mono",
+    "Courier New", monospace;
   --font-size-base: 1.125rem;
   --line-height-base: 1.6;
 
@@ -39,6 +61,26 @@
   --color-link-hover: #a5c3ff;
   --color-border: #2e2b27;
   --color-code-bg: #22201d;
+  --color-code-header: #1b1916;
+  --color-code-inline-border: rgba(255, 255, 255, 0.08);
+  --color-code-highlight: rgba(212, 175, 106, 0.14);
+  --color-code-highlight-border: #c9a662;
+  --color-diff-add-bg: rgba(104, 211, 145, 0.12);
+  --color-diff-add-border: #68d391;
+  --color-diff-remove-bg: rgba(240, 113, 120, 0.13);
+  --color-diff-remove-border: #f07178;
+  --color-file-ts: #6ea8fe;
+  --color-file-js: #e0af68;
+  --color-file-style: #e28ab3;
+  --color-file-mdx: #68d391;
+  --color-file-config: #c2a782;
+  --color-file-web: #ed8956;
+  --color-file-shell: #5eb8b4;
+  --color-callout-note: #7aa7ff;
+  --color-callout-tip: #68d391;
+  --color-callout-important: #b794f4;
+  --color-callout-warning: #e0af68;
+  --color-callout-caution: #f07178;
   --color-surface: #1e1c1a;
   --color-selection-bg: #36312a;
   --color-scrollbar-thumb: #3c3833;

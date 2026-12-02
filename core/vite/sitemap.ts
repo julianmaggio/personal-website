@@ -37,7 +37,11 @@ export function buildSitemapXml(
   ].join("\n");
 }
 
-export function sitemapPlugin(appDir: string, siteUrl: string): Plugin {
+export function sitemapPlugin(
+  appDir: string,
+  siteUrl: string,
+  getExtraPaths?: () => readonly string[],
+): Plugin {
   let outDir = "dist";
   const base = siteUrl.replace(/\/$/, "");
 
@@ -51,11 +55,12 @@ export function sitemapPlugin(appDir: string, siteUrl: string): Plugin {
       const staticPaths = discoverAppRoutes(appDir)
         .filter((route) => !route.isDynamic && !route.noIndex)
         .map((route) => route.routePath);
+      const extraPaths = getExtraPaths ? getExtraPaths() : [];
 
       this.emitFile({
         type: "asset",
         fileName: "sitemap.xml",
-        source: buildSitemapXml(base, staticPaths),
+        source: buildSitemapXml(base, [...staticPaths, ...extraPaths]),
       });
     },
     closeBundle() {

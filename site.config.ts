@@ -8,7 +8,7 @@ export const siteConfig = {
   url: "https://www.julianmaggio.com",
   githubUrl: "https://github.com/julianmaggio/personal-website",
   author: "Julian Maggio",
-  defaultTheme: "light" as DefaultTheme,
+  defaultTheme: "system" as DefaultTheme,
   api: {
     title: "Personal Website API",
     description: "Backend API powering julianmaggio.com.",
